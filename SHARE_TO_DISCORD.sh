@@ -31,6 +31,10 @@ LBL_SHARE_SCREEN="Share Your Screen"
 LBL_APPS_TAB="Applications"          # picker tab listing windows (AXRadioButton)
 LBL_MUTE="Mute"                      # AXCheckBox, value 1 = muted
 LBL_DEAFEN="Deafen"                  # AXCheckBox, value 1 = deafened
+LBL_HIDE_MEMBERS="Hide Members"      # only shown while a stream tile is focused
+LBL_SHOW_MEMBERS="Show Members"      #   (pressing the tile toggles focus)
+LBL_TILE_PREFIX="Call tile, stream, "   # + our name = our own stream's tile
+LBL_USER_PANEL="User status and settings"  # bottom-left panel holding our name
 LBL_STREAMING="Stop Streaming"       # only present while we are live
 LBL_QUALITY_TEXT="1080p 60FPS"       # voice panel text while live (substring match)
 # Older Discord flow only: a quality step with a Go Live button after picking the
@@ -207,6 +211,19 @@ function run(argv) {
       if (!hv.length) return 'notfound';
       var vv = cp(hv[0], 'AXValue');
       return vv ? String(ObjC.unwrap(vv)) : 'none';
+    case 'owntile':   // name of OUR stream's call tile: "<prefix><name>", where <name> is
+                      // a text in the "User status and settings" panel (never another
+                      // user's stream: opening theirs would join it as a viewer)
+      var prefix = argv[2], panel = find(proc, 'exact', argv[3]);
+      if (!panel.length) return 'notfound: panel';
+      var mine = {}, q2 = [panel[0]];
+      while (q2.length) { var e2 = q2.shift(); names(e2).forEach(function (t) { if (t) mine[t] = 1; }); q2 = q2.concat(kids(e2)); }
+      var tiles = find(proc, 'contains', prefix);
+      for (var i = 0; i < tiles.length; i++) {
+        var nm = str(tiles[i], 'AXDescription') || str(tiles[i], 'AXTitle');
+        if (nm.indexOf(prefix) === 0 && mine[nm.slice(prefix.length)]) return nm;
+      }
+      return 'notfound: tile';
     case 'has': return find(proc, argv[2], argv[3]).length ? '1' : '0';
     case 'press':
       var h = find(proc, argv[2], argv[3]);
@@ -252,6 +269,24 @@ ensure_on() {
        else log "WARN: could not turn on $1"; fi ;;
     *) log "WARN: \"$1\" toggle not found ($v)" ;;
   esac
+}
+
+# hide_members — Discord shows "Hide/Show Members" only while a stream tile is
+# focused, and pressing the tile toggles focus. So: if neither button is shown,
+# press OUR tile (up to twice); then press "Hide Members" if it's there.
+hide_members() {
+  local i tile
+  for i in 1 2 3; do
+    if has "$LBL_SHOW_MEMBERS"; then log "members: already hidden"; return 0; fi
+    if has "$LBL_HIDE_MEMBERS"; then
+      click "$LBL_HIDE_MEMBERS" && log "members: hidden"; return 0
+    fi
+    [ $i = 3 ] && break
+    tile=$(ax owntile Discord "$LBL_TILE_PREFIX" "$LBL_USER_PANEL" 2>&1)
+    case $tile in notfound*|*rror*) log "WARN: own stream tile not found ($tile)"; return 1 ;; esac
+    click "$tile"; sleep 1
+  done
+  log "WARN: \"$LBL_HIDE_MEMBERS\" never appeared"; return 1
 }
 
 vlc_field() {
@@ -369,7 +404,7 @@ case "${1:-}" in
     ax dump "${2:-Discord}" "${3:-60}"; exit ;;
   labels)
     ax enable Discord >/dev/null 2>&1; sleep 1
-    for v in LBL_JOIN_VOICE LBL_SHARE_SCREEN LBL_MUTE LBL_DEAFEN LBL_APPS_TAB LBL_STREAMING LBL_QUALITY_TEXT LBL_RESOLUTION LBL_FPS LBL_GO_LIVE; do
+    for v in LBL_JOIN_VOICE LBL_SHARE_SCREEN LBL_MUTE LBL_DEAFEN LBL_HIDE_MEMBERS LBL_SHOW_MEMBERS LBL_APPS_TAB LBL_STREAMING LBL_QUALITY_TEXT LBL_RESOLUTION LBL_FPS LBL_GO_LIVE; do
       if has "${!v}"; then s=visible; else s=absent; fi
       printf '%-18s %-22s %s\n' "$v" "\"${!v}\"" "$s"
     done; exit ;;
@@ -395,7 +430,7 @@ done
 log "Discord is up"
 
 if has "$LBL_STREAMING"; then
-  log "already live"; ensure_on "$LBL_MUTE"; ensure_on "$LBL_DEAFEN"; exit 0
+  log "already live"; ensure_on "$LBL_MUTE"; ensure_on "$LBL_DEAFEN"; hide_members; exit 0
 fi
 
 attempt() {
@@ -461,7 +496,10 @@ attempt() {
 
 for i in $(seq 1 "$RETRIES"); do
   log "attempt $i/$RETRIES"
-  if attempt || has "$LBL_STREAMING"; then log "LIVE: sharing VLC window in channel $CHANNEL_ID"; exit 0; fi
+  if attempt || has "$LBL_STREAMING"; then
+    hide_members
+    log "LIVE: sharing VLC window in channel $CHANNEL_ID"; exit 0
+  fi
   ax escape Discord >/dev/null 2>&1; ax escape Discord >/dev/null 2>&1; sleep 2
 done
 die "failed after $RETRIES attempts. Run './SHARE_TO_DISCORD.sh labels' and see SKILL_SHARE.md"

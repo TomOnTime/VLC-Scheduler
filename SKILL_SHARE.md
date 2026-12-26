@@ -66,9 +66,18 @@ A rebuild changes the signature, and then the grant has to be made again.
   "Share Your Screen" → wait for the picker → "Applications" tab → VLC tile → **Discord goes
   live right away** at the quality last set in the picker (shown there as
   "Custom • 1080p • 60fps", set by hand once) → confirm "Stop Streaming" and the voice-panel
-  text "1080p 60FPS". The 1080p/60/Go Live clicks only run if an older Go Live step appears.
+  text "1080p 60FPS" → **Hide Members** (see below). The 1080p/60/Go Live clicks only run if an older Go Live step appears.
   Up to 3 attempts, pressing Escape between them, and any attempt counts as a success if
   "Stop Streaming" is showing.
+
+## Hide Members
+"Hide Members" / "Show Members" (AXButton) only exist while a stream tile is **focused**,
+i.e. after clicking the stream video. Pressing the tile (AXButton "Call tile, stream, <name>")
+**toggles** focus. `hide_members`: Show visible → already hidden; Hide visible → press it;
+neither → press **our own** tile (up to twice), then check again. `ax owntile` finds our tile
+by matching `<name>` against the texts in the "User status and settings" panel, so it never
+opens someone else's stream (that would join it as a viewer) and no username is hard-coded (the repo is public).
+Runs after going live and on the already-live path. Failures only warn.
 
 ## Setting the window title dynamically (prepared, not yet used)
 VLC titles its window from the item's `meta-title`. That can be set for each item through
@@ -136,6 +145,8 @@ the HTTP API at the moment it's added. There's no call to retitle an item that's
   The main window stayed closed when the next item started.
 - 2026-12-26: "Mute" and "Deafen" are AXCheckBox with AXValue 1 when on (`ax value Discord Mute`).
   The press path (0 → 1) hasn't been seen yet.
+- 2026-12-26: Hide Members verified on the already-live path: hid the list, and a rerun said
+  "already hidden" (no toggle back). Pressing our tile toggled focus off and then on (manual test).
 - Not yet observed: whether the stream keeps going across item changes (Discord captures
   by window, so a title change shouldn't matter), Join Voice from a fresh start, and Discord
   started by the script from scratch.
