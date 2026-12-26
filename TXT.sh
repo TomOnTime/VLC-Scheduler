@@ -8,7 +8,7 @@
 # and any literal % is escaped as %%.
 
 MARQ_FILE="$(cd "$(dirname "$0")" && pwd)/marquee.txt"
-DEFAULT="This is the default text"
+DEFAULT="Bate parties in NJ/NYC & Chicago: linktr.ee/rpmeets"
 
 TEXT=$(tr -d '\r' | awk '
   { gsub(/%/, "%%"); sub(/[ \t]+$/, ""); lines[NR] = $0 }
