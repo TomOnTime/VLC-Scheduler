@@ -60,7 +60,9 @@ A rebuild changes the signature, and then the grant has to be made again.
   video window is left. Playback continues. `./SHARE_TO_DISCORD.sh ax windows VLC` lists
   VLC's windows with the script's main/video guess.
 - Steps: VLC playing → start Discord → deep link → "Join Voice" (pressed again every 5s
-  while it's still shown. The first press sometimes doesn't connect) → close VLC's main window →
+  while it's still shown. The first press sometimes doesn't connect) → **Mute and Deafen on**
+  (`ensure_on`: reads the AXCheckBox value, 1 = on, and presses only if it's 0, so it never
+  toggles them off. Also done when already live. Failures only warn) → close VLC's main window →
   "Share Your Screen" → wait for the picker → "Applications" tab → VLC tile → **Discord goes
   live right away** at the quality last set in the picker (shown there as
   "Custom • 1080p • 60fps", set by hand once) → confirm "Stop Streaming" and the voice-panel
@@ -132,6 +134,8 @@ the HTTP API at the moment it's added. There's no call to retitle an item that's
 - 2026-12-26 third full run: **works end to end** (about 10 s, first attempt). VLC titled the window with
   the item's embedded `meta.title` ("Project 1"), not the filename, so trying the title first matters.
   The main window stayed closed when the next item started.
+- 2026-12-26: "Mute" and "Deafen" are AXCheckBox with AXValue 1 when on (`ax value Discord Mute`).
+  The press path (0 → 1) hasn't been seen yet.
 - Not yet observed: whether the stream keeps going across item changes (Discord captures
   by window, so a title change shouldn't matter), Join Voice from a fresh start, and Discord
   started by the script from scratch.

@@ -29,6 +29,8 @@ VLC_PROC="VLC"    # process name, for closing VLC's main window
 LBL_JOIN_VOICE="Join Voice"
 LBL_SHARE_SCREEN="Share Your Screen"
 LBL_APPS_TAB="Applications"          # picker tab listing windows (AXRadioButton)
+LBL_MUTE="Mute"                      # AXCheckBox, value 1 = muted
+LBL_DEAFEN="Deafen"                  # AXCheckBox, value 1 = deafened
 LBL_STREAMING="Stop Streaming"       # only present while we are live
 LBL_QUALITY_TEXT="1080p 60FPS"       # voice panel text while live (substring match)
 # Older Discord flow only: a quality step with a Go Live button after picking the
@@ -200,6 +202,11 @@ function run(argv) {
         if (b && $.AXUIElementPerformAction(b, $('AXPress')) === 0) closed++;
       });
       return 'closed ' + closed;
+    case 'value':   // AXValue of the best exact match (checkbox: 1 = on, 0 = off)
+      var hv = find(proc, 'exact', argv[2]);
+      if (!hv.length) return 'notfound';
+      var vv = cp(hv[0], 'AXValue');
+      return vv ? String(ObjC.unwrap(vv)) : 'none';
     case 'has': return find(proc, argv[2], argv[3]).length ? '1' : '0';
     case 'press':
       var h = find(proc, argv[2], argv[3]);
@@ -234,6 +241,17 @@ click() {
   how=$(ax press Discord "${2:-exact}" "$1" 2>&1)
   log "pressed \"$1\" ($how)"
   case $how in notfound|failed|*rror*) return 1 ;; esac
+}
+
+# ensure_on LABEL — turn a Discord toggle (checkbox) on; never toggles it off.
+ensure_on() {
+  local v; v=$(ax value Discord "$1" 2>&1)
+  case $v in
+    1) log "$1: already on" ;;
+    0) if click "$1" && [ "$(ax value Discord "$1" 2>&1)" = 1 ]; then log "$1: turned on"
+       else log "WARN: could not turn on $1"; fi ;;
+    *) log "WARN: \"$1\" toggle not found ($v)" ;;
+  esac
 }
 
 vlc_field() {
@@ -351,7 +369,7 @@ case "${1:-}" in
     ax dump "${2:-Discord}" "${3:-60}"; exit ;;
   labels)
     ax enable Discord >/dev/null 2>&1; sleep 1
-    for v in LBL_JOIN_VOICE LBL_SHARE_SCREEN LBL_APPS_TAB LBL_STREAMING LBL_QUALITY_TEXT LBL_RESOLUTION LBL_FPS LBL_GO_LIVE; do
+    for v in LBL_JOIN_VOICE LBL_SHARE_SCREEN LBL_MUTE LBL_DEAFEN LBL_APPS_TAB LBL_STREAMING LBL_QUALITY_TEXT LBL_RESOLUTION LBL_FPS LBL_GO_LIVE; do
       if has "${!v}"; then s=visible; else s=absent; fi
       printf '%-18s %-22s %s\n' "$v" "\"${!v}\"" "$s"
     done; exit ;;
@@ -376,7 +394,9 @@ until case $(ax enable Discord 2>/dev/null) in 0|-25200) true ;; *) false ;; esa
 done
 log "Discord is up"
 
-if has "$LBL_STREAMING"; then log "already live; nothing to do"; exit 0; fi
+if has "$LBL_STREAMING"; then
+  log "already live"; ensure_on "$LBL_MUTE"; ensure_on "$LBL_DEAFEN"; exit 0
+fi
 
 attempt() {
   open "discord://-/channels/$GUILD_ID/$CHANNEL_ID"; sleep 3
@@ -396,6 +416,10 @@ attempt() {
       sleep 1
     done
   fi
+
+  # Once in voice: mute and deafen (not fatal if it fails).
+  ensure_on "$LBL_MUTE"
+  ensure_on "$LBL_DEAFEN"
 
   # VLC's main window has the same title as its video window, so close it,
   # leaving only the video window in the picker. Needs permission to control VLC.
